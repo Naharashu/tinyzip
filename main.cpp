@@ -1,25 +1,58 @@
 #include "lz77.h"
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <exception>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <vector>
 
 int main(int argc, char* argv[]) {
     if(argc<4) {
+        std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\nType 'tinyzip --help' for more information\n";
+        return 1;
+    }
+
+    if(strcmp(argv[1], "--help")==0) {
         std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\n";
-        return 1;
+        std::cerr << "OPTIONS:\n"
+        << "-C - compression mode\n"
+        << "-D - decompression mode\n"
+        << "-N - compression level(where N is number from 1 to 5)\n";
+        return 0;
     }
 
-    std::string argv_3 = argv[3];
+    
 
-    if(argv_3!="-D"&&argv_3!="-C") {
-        std::cerr << "Select mode: -D - decompress\n"
-        << "-C - compress\n";
-        return 1;
+    bool compress = false;
+    bool decompress = false;
+
+    int compress_lvl = 1;
+    
+
+    for(int i=3;i<argc;i++) {
+        const std::string arg = argv[i];
+        if(arg=="-D") decompress = true;
+        else if(arg=="-C") compress = true;
+        else if(arg.starts_with('-')) {
+            std::string n;
+            try {
+                n = arg.substr(1);
+            }
+            catch(std::exception &e) {
+                std::cerr << e.what() << '\n';
+                return 1;
+            }
+            int lvl = std::stoi(n);
+
+            if(lvl<1||lvl>5) {
+                std::cerr << "Accepted levels: 1-5\n";
+                return 1;
+            }
+            compress_lvl = lvl;
+        }
     }
-
-    bool compress = argv_3=="-C";
 
     const std::string input = argv[1];
     const std::string output = argv[2];
@@ -41,9 +74,28 @@ int main(int argc, char* argv[]) {
             std::cerr << "Error in reading " << input << '\n';
             return 1;
         }
-        lz77::writebin(lz77::compress(in, 4096, 258), output);
+        int winsize = 4096;
+        int look_size = 256;
+
+        if(compress_lvl==2) {
+            winsize = (2 <<  14) - 1;
+            look_size = 256;
+        }  
+        else if (compress_lvl==3) {
+            winsize = (2 << 14) - 1;
+            look_size = 1024;
+        }
+        else if (compress_lvl==4) {
+            winsize = (2 << 15) - 1;
+            look_size = 1024;
+        }
+        else if (compress_lvl==5) {
+            winsize = (2 << 16) - 1;
+            look_size = 256;
+        }
+        lz77::writebin(lz77::compress(in, winsize, look_size), output);
     }
-    else {
+    else if(decompress) {
         std::vector<lz77::lz77tok> out;
         lz77::readbin(out, input);
         std::vector<uint8_t> in = lz77::decompress(out);

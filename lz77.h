@@ -1,8 +1,10 @@
 #ifndef LZ77_H
 #define LZ77_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <span>
 #include <string>
@@ -14,45 +16,93 @@ namespace lz77 {
     using i64 = std::int64_t;
 
     struct lz77tok {
-        int offset;
-        int length;
+        uint16_t offset;
+        uint16_t length;
         std::uint8_t next;
     };
 
-    inline std::vector<lz77tok> compress(std::vector<std::uint8_t>& data, std::size_t winsize, std::size_t look_size) {
+    uint32_t hash3(const uint8_t* data, size_t p) {
+        uint32_t v = data[p] | (data[p+1] << 8) | (data[p+2] << 16);
+        return (v * 2654435761u) >> 16;
+    }
+
+    inline std::size_t match_len(const std::uint8_t* a, const std::uint8_t* b, std::size_t max) {
+        std::size_t m = 0;
+        while (m + 8 <= max) {
+            std::uint64_t x, y;
+            std::memcpy(&x, a + m, 8);
+            std::memcpy(&y, b + m, 8);
+            if (x != y) return m + (std::countr_zero(x ^ y) >> 3);  
+            m += 8;
+        }
+        while (m < max && a[m] == b[m]) m++;
+        return m;
+    }
+
+    inline std::vector<lz77tok> compress(const std::vector<std::uint8_t>& data, std::size_t winsize, std::size_t look_size) {
         std::vector<lz77tok> out;
         out.reserve(data.size()/16);
 
         std::size_t cursor = 0;
 
+        std::vector<int32_t> head(1 << 16, -1);   
+        std::vector<int32_t> prev(65536, -1);
+
+        auto insert = [&](std::size_t p) {
+            if (p + 3 > data.size()) return;
+            std::uint32_t h = hash3(data.data(), p);
+            prev[p&0xFFFF] = head[h];
+            head[h] = (std::int32_t)p;
+        };
+
         while(cursor < data.size()) {
             std::size_t search_start = cursor > winsize ? cursor - winsize : 0;
 
-            std::span<uint8_t> buffer = std::span(data).subspan(search_start, cursor - search_start);
-
             std::size_t max_len = std::min(look_size, data.size() - cursor - 1);
 
-            i64 offset = 0;
-            i64 length = 0;
+            std::uint16_t offset = 0;
+            uint16_t length = 0;
 
-            for(i64 i=0;i<buffer.size();i++) {
-                if(length==max_len) break;
-                if (data[search_start + i + length] != data[cursor + length]) continue;
-                i64 match = 0;
+            const i64 win = cursor - search_start;
+            const std::uint8_t* base = data.data();
+            const std::uint8_t* cur  = base + cursor;
 
-                while(match<max_len && data[search_start+i+match] == data[cursor+match]) match++;
+            if(max_len>=3) {
+                const std::uint8_t* cur = base + cursor;
+                std::int32_t cand = head[hash3(data.data(), cursor)];
+                std::size_t depth = 0;
 
-                if(match>length) {
-                    length = match;
-                    offset = cursor - (search_start + i);
+                std::size_t max_depth = 1024;
+                bool cutted = false;
+
+                while(cand >= 0 && depth < max_depth) {
+                    const std::size_t dist = cursor - (std::size_t)cand;
+                    if (dist >= winsize) break;
+
+                    if(!cutted&&length>=64) {
+                        max_depth = 64;
+                        cutted = true;
+                    }
+
+                    if (base[cand + length] == cur[length]) {
+                        std::size_t m = match_len(base + cand, cur, max_len);
+                        if (m > length) {
+                            length = m;
+                            offset = dist;
+                            if (m >= look_size) break;
+                        }
+                    }
+                    cand = prev[cand&0xFFFF];
+                    ++depth;
                 }
+                if (length < 3) length = 0;
             }
-
 
             uint8_t next = data[cursor+length];
 
             out.push_back({offset, length, next});
 
+            for (std::size_t k = 0; k <= length; ++k) insert(cursor + k);
             cursor += length + 1;
         }
         return out;
