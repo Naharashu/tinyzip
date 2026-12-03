@@ -17,7 +17,7 @@ namespace lz77 {
 
     struct lz77tok {
         uint16_t offset;
-        uint16_t length;
+        uint8_t length;
         std::uint8_t next;
     };
 
@@ -39,7 +39,7 @@ namespace lz77 {
         return m;
     }
 
-    inline std::vector<lz77tok> compress(const std::vector<std::uint8_t>& data, std::size_t winsize, std::size_t look_size) {
+    inline std::vector<lz77tok> compress(const std::vector<std::uint8_t>& data, std::size_t winsize, std::size_t look_size, std::size_t max_depth=1024, std::size_t good_depth=64) {
         std::vector<lz77tok> out;
         out.reserve(data.size()/16);
 
@@ -61,7 +61,7 @@ namespace lz77 {
             std::size_t max_len = std::min(look_size, data.size() - cursor - 1);
 
             std::uint16_t offset = 0;
-            uint16_t length = 0;
+            uint8_t length = 0;
 
             const i64 win = cursor - search_start;
             const std::uint8_t* base = data.data();
@@ -72,7 +72,6 @@ namespace lz77 {
                 std::int32_t cand = head[hash3(data.data(), cursor)];
                 std::size_t depth = 0;
 
-                std::size_t max_depth = 1024;
                 bool cutted = false;
 
                 while(cand >= 0 && depth < max_depth) {
@@ -80,7 +79,7 @@ namespace lz77 {
                     if (dist >= winsize) break;
 
                     if(!cutted&&length>=64) {
-                        max_depth = 64;
+                        max_depth = good_depth;
                         cutted = true;
                     }
 

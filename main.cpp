@@ -75,25 +75,35 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         int winsize = 4096;
-        int look_size = 256;
+        int look_size = 255;
+        size_t m_depth = 256;
+        size_t g_depth = 32;
 
         if(compress_lvl==2) {
-            winsize = (2 <<  14) - 1;
-            look_size = 256;
+            winsize = (1 <<  14) - 1;
+            look_size = 255;
+            m_depth = 512;
+            g_depth = 64;
         }  
         else if (compress_lvl==3) {
-            winsize = (2 << 14) - 1;
-            look_size = 1024;
+            winsize = (1 << 14) - 1;
+            look_size = 255;
+            m_depth = 1024;
+            g_depth = 64;
         }
         else if (compress_lvl==4) {
-            winsize = (2 << 15) - 1;
-            look_size = 1024;
+            winsize = (1 << 15) - 1;
+            look_size = 255;
+            m_depth = 1024;
+            g_depth = 256;
         }
         else if (compress_lvl==5) {
-            winsize = (2 << 16) - 1;
-            look_size = 256;
+            winsize = (1 << 16) - 1;
+            look_size = 255;
+            m_depth = 2048;
+            g_depth = 128;
         }
-        lz77::writebin(lz77::compress(in, winsize, look_size), output);
+        lz77::writebin(lz77::compress(in, winsize, look_size, m_depth, g_depth), output);
     }
     else if(decompress) {
         std::vector<lz77::lz77tok> out;
