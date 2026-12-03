@@ -22,7 +22,8 @@ namespace lz77 {
     };
 
     uint32_t hash3(const uint8_t* data, size_t p) {
-        uint32_t v = data[p] | (data[p+1] << 8) | (data[p+2] << 16);
+        uint32_t v;
+        std::memcpy(&v, data + p, 4);
         return (v * 2654435761u) >> 16;
     }
 
@@ -49,60 +50,61 @@ namespace lz77 {
         std::vector<int32_t> prev(65536, -1);
 
         auto insert = [&](std::size_t p) {
-            if (p + 3 > data.size()) return;
+            if (p + 4 > data.size()) return;
             std::uint32_t h = hash3(data.data(), p);
             prev[p&0xFFFF] = head[h];
             head[h] = (std::int32_t)p;
         };
 
         while(cursor < data.size()) {
-            std::size_t search_start = cursor > winsize ? cursor - winsize : 0;
 
-            std::size_t max_len = std::min(look_size, data.size() - cursor - 1);
+            std::size_t max_len = std::min(look_size, data.size() - cursor);
 
             std::uint16_t offset = 0;
             uint8_t length = 0;
 
-            const i64 win = cursor - search_start;
             const std::uint8_t* base = data.data();
-            const std::uint8_t* cur  = base + cursor;
-
-            if(max_len>=3) {
+            if(max_len>=4) {
                 const std::uint8_t* cur = base + cursor;
                 std::int32_t cand = head[hash3(data.data(), cursor)];
                 std::size_t depth = 0;
+                std::size_t cur_max_depth = max_depth;
 
                 bool cutted = false;
 
-                while(cand >= 0 && depth < max_depth) {
+                while(cand >= 0 && depth < cur_max_depth) {
                     const std::size_t dist = cursor - (std::size_t)cand;
                     if (dist >= winsize) break;
 
                     if(!cutted&&length>=64) {
-                        max_depth = good_depth;
+                        cur_max_depth = good_depth;
                         cutted = true;
                     }
 
-                    if (base[cand + length] == cur[length]) {
+                    if (base[cand + length] == cur[length] && (length == 0 || base[cand + length - 1] == cur[length - 1])) {
                         std::size_t m = match_len(base + cand, cur, max_len);
                         if (m > length) {
                             length = m;
                             offset = dist;
-                            if (m >= look_size) break;
+                            if (m >= max_len) break;
                         }
                     }
                     cand = prev[cand&0xFFFF];
                     ++depth;
                 }
-                if (length < 3) length = 0;
+                if (length < 4) length = 0;
             }
 
-            uint8_t next = data[cursor+length];
-
-            out.push_back({offset, length, next});
-
-            for (std::size_t k = 0; k <= length; ++k) insert(cursor + k);
-            cursor += length + 1;
+            std::size_t step;
+            if (length >= 4) {
+                out.push_back({offset, length, 0});
+                step = length;
+            } else {
+                out.push_back({0, 0, data[cursor]});
+                step = 1;
+            }
+            for (std::size_t k = 0; k < step; ++k) insert(cursor + k); 
+            cursor += step;
         }
         return out;
     }
@@ -111,31 +113,76 @@ namespace lz77 {
         std::vector<uint8_t> out;
 
         for(auto &x : in) {
+                if (x.length == 0) { out.push_back(x.next); continue; }
                 const i64 start = out.size() - x.offset;
-                for(i64 i=0;i<x.length;i++) out.push_back(out[start+i]);
-                out.push_back(x.next);
+                for(i64 i=0;i<x.length;i++) {
+                    uint8_t b = out[start+i];
+                    out.push_back(b);
+                }
         }
         return out;
     }
 
     inline void writebin(const std::vector<lz77tok>& in, const std::string& name) {
-        std::ofstream f(name, std::ios::binary);
+        std::ofstream f{};
+        std::vector<char> iobuf(1 << 16); 
+        f.rdbuf()->pubsetbuf(iobuf.data(), iobuf.size()); 
+        f.open(name, std::ios::binary);
 
-        for(auto& x : in) {
-            f.write(reinterpret_cast<const char*>(&x.offset), sizeof(x.offset));
-            f.write(reinterpret_cast<const char*>(&x.length), sizeof(x.length));
-            f.write(reinterpret_cast<const char*>(&x.next), sizeof(x.next));
+        uint64_t n = in.size();
+        uint8_t hdr[8];
+        for (int i = 0; i < 8; i++) hdr[i] = (n >> (8 * i)) & 0xFF;
+        f.write(reinterpret_cast<const char*>(hdr), 8);
+
+        for(size_t i=0;i<in.size();) {
+            uint8_t grp[1 + 8 * 3]; 
+            size_t len = 1;
+            grp[0] = 0;
+            for (int b = 0; b < 8 && i < in.size(); b++, i++) {
+                const auto& t = in[i];
+                if (t.length == 0) {
+                    grp[len++] = t.next;
+                } else {
+                    grp[0] |= (1u << b);
+                    grp[len++] = t.offset & 0xFF;
+                    grp[len++] = t.offset >> 8;
+                    grp[len++] = t.length;
+                }
+            }
+            f.write(reinterpret_cast<const char*>(grp), len);
         }
+        f.close();
     }
 
     inline void readbin(std::vector<lz77tok>& out, const std::string& name) {
-        std::ifstream f(name, std::ios::binary);
+        std::ifstream f{};
+        std::vector<char> iobuf(1 << 16); 
+        f.rdbuf()->pubsetbuf(iobuf.data(), iobuf.size()); 
+        f.open(name, std::ios::binary);
+
+        uint8_t hdr[8];
+        f.read(reinterpret_cast<char*>(hdr), 8);
+        uint64_t n = 0;
+        for (int i = 0; i < 8; i++) n |= (uint64_t)hdr[i] << (8 * i);
+        out.reserve(n);
+
+
 
         lz77tok x;
-        while(f.read(reinterpret_cast<char*>(&x.offset), sizeof(x.offset)) &&
-            f.read(reinterpret_cast<char*>(&x.length), sizeof(x.length)) &&
-            f.read(reinterpret_cast<char*>(&x.next), sizeof(x.next))) {
-            out.push_back(x);
+        while(out.size() < n) {
+            int fl = f.get();
+            if(fl == EOF) break;
+            for(int b = 0; b < 8 && out.size() < n;b++) {
+                if(fl & (1 << b)) {
+                    uint8_t m[3];
+                    f.read(reinterpret_cast<char*>(m), 3);
+                    out.push_back({(uint16_t)(m[0] | (m[1] << 8)), m[2], 0});
+                } else {
+                    int c = f.get();
+                    out.push_back({0, 0, (uint8_t)c});
+                }
+            }
+            if(!f) break;
         }
     }
 
