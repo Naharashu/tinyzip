@@ -88,7 +88,7 @@ int main(int argc, char* argv[]) {
         else if (compress_lvl==3) {
             winsize = (1 << 14) - 1;
             look_size = 255;
-            m_depth = 1024;
+            m_depth = 2048;
             g_depth = 64;
         }
         else if (compress_lvl==4) {
@@ -100,7 +100,7 @@ int main(int argc, char* argv[]) {
         else if (compress_lvl==5) {
             winsize = (1 << 16) - 1;
             look_size = 255;
-            m_depth = 2048;
+            m_depth = 4096;
             g_depth = 128;
         }
         lz77::writebin(lz77::compress(in, winsize, look_size, m_depth, g_depth), output);
