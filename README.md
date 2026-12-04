@@ -6,11 +6,11 @@ Results of compression of enwik8(100 MB)
 
 | Flag | Output Size | Relative Write Time |
 | :--- | :--- | :--- |
-| `-1` | 63 MB | 1.2 seconds |
-| `-2` | 53 MB | 1.5 seconds |
-| `-3` | 53 MB (Can be better for repeated text)| 1.6 seconds |
-| `-4` | 49 MB | 2.1 seconds |
-| `-5` | 46 MB | 3.3 seconds |
+| `-1` | 58 MB | 1.8 seconds |
+| `-2` | 53 MB | 2 seconds |
+| `-3` | 53 MB (Can be better for repeated text)| 2.6 seconds |
+| `-4` | 49 MB | 2.5 seconds |
+| `-5` | 46 MB | 3.4 seconds |
 
 Results of compression of random data(100 MB)
 

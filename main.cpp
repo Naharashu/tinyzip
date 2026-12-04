@@ -9,12 +9,7 @@
 #include <vector>
 
 int main(int argc, char* argv[]) {
-    if(argc<4) {
-        std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\nType 'tinyzip --help' for more information\n";
-        return 1;
-    }
-
-    if(strcmp(argv[1], "--help")==0) {
+    if(argc>=2&&strcmp(argv[1], "--help")==0) {
         std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\n";
         std::cerr << "OPTIONS:\n"
         << "-C - compression mode\n"
@@ -22,6 +17,14 @@ int main(int argc, char* argv[]) {
         << "-N - compression level(where N is number from 1 to 5)\n";
         return 0;
     }
+
+    
+    if(argc<4) {
+        std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\nType 'tinyzip --help' for more information\n";
+        return 1;
+    }
+
+
 
     
 
@@ -74,7 +77,7 @@ int main(int argc, char* argv[]) {
             std::cerr << "Error in reading " << input << '\n';
             return 1;
         }
-        int winsize = 4096;
+        int winsize = 8192;
         int look_size = 255;
         size_t m_depth = 256;
         size_t g_depth = 32;

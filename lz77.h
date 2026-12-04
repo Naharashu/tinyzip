@@ -21,10 +21,16 @@ namespace lz77 {
         std::uint8_t next;
     };
 
-    uint32_t hash3(const uint8_t* data, size_t p) {
+    uint32_t hash4(const uint8_t* data, size_t p) {
         uint32_t v;
         std::memcpy(&v, data + p, 4);
         return (v * 2654435761u) >> 16;
+    }
+
+    uint64_t hash8(const uint8_t* data, size_t p) {
+        uint64_t v;
+        std::memcpy(&v, data + p, 8);
+        return (v * 11400714819323198485ull) >> 48;
     }
 
     inline std::size_t match_len(const std::uint8_t* a, const std::uint8_t* b, std::size_t max) {
@@ -49,11 +55,21 @@ namespace lz77 {
         std::vector<int32_t> head(1 << 16, -1);   
         std::vector<int32_t> prev(65536, -1);
 
+        std::vector<int32_t> head8(1 << 16, -1);   
+        std::vector<int32_t> prev8(65536, -1);
+
         auto insert = [&](std::size_t p) {
             if (p + 4 > data.size()) return;
-            std::uint32_t h = hash3(data.data(), p);
+            std::uint32_t h = hash4(data.data(), p);
             prev[p&0xFFFF] = head[h];
             head[h] = (std::int32_t)p;
+        };
+
+        auto insert8 = [&](std::size_t p) {
+            if (p + 8 > data.size()) return;
+            std::uint64_t h = hash8(data.data(), p);
+            prev8[p&0xFFFF] = head8[h];
+            head8[h] = (std::int32_t)p;
         };
 
         while(cursor < data.size()) {
@@ -64,9 +80,40 @@ namespace lz77 {
             uint8_t length = 0;
 
             const std::uint8_t* base = data.data();
-            if(max_len>=4) {
+            if(max_len>=8) {
                 const std::uint8_t* cur = base + cursor;
-                std::int32_t cand = head[hash3(data.data(), cursor)];
+                std::int64_t cand = head8[hash8(data.data(), cursor)];
+                std::size_t depth = 0;
+                std::size_t cur_max_depth = max_depth;
+
+                bool cutted = false;
+
+                while(cand >= 0 && depth < cur_max_depth) {
+                    const std::size_t dist = cursor - (std::size_t)cand;
+                    if (dist >= winsize) break;
+
+                    if(!cutted&&length>=64) {
+                        cur_max_depth = good_depth;
+                        cutted = true;
+                    }
+
+                    if (base[cand + length] == cur[length] && (length == 0 || base[cand + length - 1] == cur[length - 1])) {
+                        std::size_t m = match_len(base + cand, cur, max_len);
+                        if (m > length) {
+                            length = m;
+                            offset = dist;
+                            if (m >= max_len) break;
+                        }
+                    }
+                    cand = prev8[cand&0xFFFF];
+                    ++depth;
+                }
+                if (length < 4) length = 0;
+            }
+
+            if(max_len>=4 && length < 8) {
+                const std::uint8_t* cur = base + cursor;
+                std::int32_t cand = head[hash4(data.data(), cursor)];
                 std::size_t depth = 0;
                 std::size_t cur_max_depth = max_depth;
 
@@ -93,8 +140,8 @@ namespace lz77 {
                     ++depth;
                 }
                 if (length < 4) length = 0;
+                
             }
-
             std::size_t step;
             if (length >= 4) {
                 out.push_back({offset, length, 0});
@@ -104,6 +151,7 @@ namespace lz77 {
                 step = 1;
             }
             for (std::size_t k = 0; k < step; ++k) insert(cursor + k); 
+            for (std::size_t k = 0; k < step; ++k) insert8(cursor + k); 
             cursor += step;
         }
         return out;
