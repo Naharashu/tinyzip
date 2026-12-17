@@ -39,3 +39,24 @@ Results of compression of repeting 'abracarabra'(100 MB)
 | `-3` | 2 MB | 0.2 seconds |
 | `-4` | 2 MB | 0.2 seconds |
 | `-5` | 2 MB | 0.2 seconds |
+
+
+# Installation 
+
+1. Clone this repository:
+
+```sh
+git clone https://github.com/Naharashu/tinyzip  && cd tinyzip
+```
+
+2. Compile one file:
+
+```sh
+g++ -O3 -march=native -g0 main.cpp -o tinyzip
+```
+
+3. Copy to /usr/bin
+
+```sh
+sudo cp ./tinyzip /usr/bin/tinyzip
+```
