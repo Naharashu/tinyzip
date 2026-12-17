@@ -12,9 +12,15 @@ int main(int argc, char* argv[]) {
     if(argc>=2&&strcmp(argv[1], "--help")==0) {
         std::cerr << "Usage: tinyzip inputfile outputfile [OPTIONS]\n";
         std::cerr << "OPTIONS:\n"
+        << "-v - print version\n"
         << "-C - compression mode\n"
         << "-D - decompression mode\n"
         << "-N - compression level(where N is number from 1 to 5)\n";
+        return 0;
+    }
+
+    if(argc>=2&&strcmp(argv[1], "-v")==0) {
+        std::cerr << "TinyZIP 0.6\n";
         return 0;
     }
 

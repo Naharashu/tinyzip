@@ -6,7 +6,7 @@ Everything tested on i7-8750H with clang++ -O3 -march=native
 
 ## Decompression speed
 
-In avarage ~1.2 seconds - 83.3 MB/s
+In avarage ~1.2 seconds for enwik8 - 83.3 MB/s
 
 ## Compression speed
 
@@ -52,7 +52,7 @@ git clone https://github.com/Naharashu/tinyzip  && cd tinyzip
 2. Compile one file:
 
 ```sh
-g++ -O3 -march=native -g0 main.cpp -o tinyzip
+g++ -O3 -march=native -g0  -std=c++20 main.cpp -o tinyzip
 ```
 
 3. Copy to /usr/bin
@@ -60,3 +60,14 @@ g++ -O3 -march=native -g0 main.cpp -o tinyzip
 ```sh
 sudo cp ./tinyzip /usr/bin/tinyzip
 ```
+
+
+# Usage 
+
+`tinyzip [INPUT FILE] [OUTPUT FILE] [FLAGS: -C | -D | -N]`
+
+-C - compression mode
+
+-D - Decompression
+
+-N - compression level where `N` is number from 1 to 5
